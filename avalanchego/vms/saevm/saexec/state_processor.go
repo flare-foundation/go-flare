@@ -19,7 +19,7 @@ import (
 	"github.com/ava-labs/libevm/params"
 
 	dcore "github.com/ava-labs/avalanchego/graft/coreth/core"
-	corethextras "github.com/ava-labs/avalanchego/graft/coreth/params/extras"
+	"github.com/ava-labs/avalanchego/vms/saevm/cchain/cparams"
 )
 
 // ExtrasConfig parameterises the divergences from upstream transaction
@@ -95,7 +95,7 @@ func (e *daemonEvmCaller) GetGasLimit() uint64 {
 // and the SAE rpc tracers' re-seal of caller-supplied blocks). A config without
 // coreth extras, or with no scheduled Helicon, is never legacy.
 func IsLegacyCorethBlock(config *params.ChainConfig, blockTime uint64) bool {
-	upgrades, hasCorethExtras := config.Hooks().(*corethextras.ChainConfig)
+	upgrades, hasCorethExtras := config.Hooks().(*cparams.ChainConfig)
 	return hasCorethExtras && upgrades != nil && upgrades.HeliconTimestamp != nil && !upgrades.IsHelicon(blockTime)
 }
 

@@ -1,6 +1,6 @@
 # P-chain gateway precompile (Flare)
 
-Address: `0x0300000000000000000000000000000000000000` · config key: `pChainGatewayConfig` · interface:
+Address: `0x0300000000000000000000000000000000000000` · interface:
 [`pchaingatewaybindings/IPChainGateway.sol`](pchaingatewaybindings/IPChainGateway.sol) · active from the Helicon
 upgrade on the SAE C-chain (`vms/saevm/cchain`).
 
@@ -185,9 +185,11 @@ alone.
 
 ## Activation
 
-`vms/saevm/cchain/genesis.go` adds a `PrecompileUpgrade` keyed on the Helicon time and activates the account at
-genesis (when Helicon is active at genesis) or in `StartExecutingBlock` at the first Helicon block. Before Helicon the
-header carries no `PChainHeight`, so nothing is readable.
+The gateway is dispatched from Helicon on by `graft/coreth/params` (`RulesExtra.PrecompileOverride`, next to upstream's
+Warp-at-Durango case; upstream removed the precompile module registry and the `PrecompileUpgrade` schedule in v1.15.3).
+`vms/saevm/cchain` activates the account at genesis (when Helicon is active at genesis, `genesis.go`) or in
+`StartExecutingBlock` at the first Helicon block (`hooks.go`). Before Helicon the header carries no `PChainHeight`, so
+nothing is readable.
 
 ## Regenerating the ABI
 

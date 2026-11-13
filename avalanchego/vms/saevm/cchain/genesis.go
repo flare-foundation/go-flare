@@ -19,13 +19,13 @@ import (
 	"github.com/ava-labs/libevm/triedb"
 	"github.com/holiman/uint256"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params/extras"
 	"github.com/ava-labs/avalanchego/graft/coreth/plugin/evm/customtypes"
 	"github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/pchaingateway"
 	"github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/warp"
 	"github.com/ava-labs/avalanchego/snow"
 	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/vms/evm/acp226"
+	"github.com/ava-labs/avalanchego/vms/saevm/cchain/cparams"
 	"github.com/ava-labs/avalanchego/vms/saevm/cchain/dynamic"
 
 	corethparams "github.com/ava-labs/avalanchego/graft/coreth/params"
@@ -79,17 +79,13 @@ func parseGenesis(ctx *snow.Context, b []byte) (*genesis, error) {
 	// The JSON only specifies the chain-specific configuration; the upgrade
 	// schedule is configured by ctx.
 	chainID := g.Config.ChainID
-	u := &ctx.NetworkUpgrades
-	// Flare: the Songbird transition is an optional fork (nil = no fork) that
-	// only the Songbird-family networks schedule. It must be derived exactly as
-	// the pre-Helicon coreth VM did (extras.GetNetworkUpgrades) because that is
-	// the chain config stored on every existing Songbird and Coston database,
-	// and the CheckCompatible check in verifyAndWriteBlock refuses to start the
-	// SAE VM when the schedule here lacks the fork.
-	var songbirdTransitionTimestamp *uint64
-	if !u.SongbirdTransitionTime.IsZero() {
-		songbirdTransitionTimestamp = new(upgrade.UnixTimestamp(u.SongbirdTransitionTime))
-	}
+	u := ctx.NetworkUpgrades
+	// Flare: FromUpgrades also carries the optional Songbird transition fork,
+	// which the chain config stored on every existing Songbird and Coston
+	// database has; the CheckCompatible check in verifyAndWriteBlock refuses
+	// to start the SAE VM when the schedule here lacks it.
+	extraCfg := cparams.FromUpgrades(u)
+	extraCfg.SnowCtx = ctx
 	g.Config = corethparams.WithExtra(
 		&ethparams.ChainConfig{
 			ChainID:             chainID,
@@ -109,45 +105,7 @@ func parseGenesis(ctx *snow.Context, b []byte) (*genesis, error) {
 			ShanghaiTime:        new(upgrade.UnixTimestamp(u.DurangoTime)),
 			CancunTime:          new(upgrade.UnixTimestamp(u.EtnaTime)),
 		},
-		&extras.ChainConfig{
-			NetworkUpgrades: extras.NetworkUpgrades{
-				ApricotPhase1BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase1Time)),
-				ApricotPhase2BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase2Time)),
-				ApricotPhase3BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase3Time)),
-				ApricotPhase4BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase4Time)),
-				ApricotPhase5BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase5Time)),
-				SongbirdTransitionTimestamp:     songbirdTransitionTimestamp, // Flare
-				ApricotPhasePre6BlockTimestamp:  new(upgrade.UnixTimestamp(u.ApricotPhasePre6Time)),
-				ApricotPhase6BlockTimestamp:     new(upgrade.UnixTimestamp(u.ApricotPhase6Time)),
-				ApricotPhasePost6BlockTimestamp: new(upgrade.UnixTimestamp(u.ApricotPhasePost6Time)),
-				BanffBlockTimestamp:             new(upgrade.UnixTimestamp(u.BanffTime)),
-				CortinaBlockTimestamp:           new(upgrade.UnixTimestamp(u.CortinaTime)),
-				DurangoBlockTimestamp:           new(upgrade.UnixTimestamp(u.DurangoTime)),
-				EtnaTimestamp:                   new(upgrade.UnixTimestamp(u.EtnaTime)),
-				FortunaTimestamp:                new(upgrade.UnixTimestamp(u.FortunaTime)),
-				GraniteTimestamp:                new(upgrade.UnixTimestamp(u.GraniteTime)),
-				HeliconTimestamp:                new(upgrade.UnixTimestamp(u.HeliconTime)),
-				IglooTimestamp:                  new(upgrade.UnixTimestamp(u.IglooTime)),
-			},
-			AvalancheContext: extras.AvalancheContext{
-				SnowCtx: ctx,
-			},
-			UpgradeConfig: extras.UpgradeConfig{
-				PrecompileUpgrades: []extras.PrecompileUpgrade{
-					{
-						Config: warp.NewDefaultConfig(
-							new(upgrade.UnixTimestamp(u.DurangoTime)),
-						),
-					},
-					// Flare: the P-chain gateway is active from Helicon on.
-					{
-						Config: pchaingateway.NewDefaultConfig(
-							new(upgrade.UnixTimestamp(u.HeliconTime)),
-						),
-					},
-				},
-			},
-		},
+		extraCfg,
 	)
 	return (*genesis)(&g), nil
 }
@@ -221,11 +179,10 @@ func (g *genesis) verifyAndWriteBlock(db ethdb.Database) error {
 	}
 
 	hash := block.Hash()
-	if prev := rawdb.ReadCanonicalHash(db, genesisNumber); prev == (common.Hash{}) {
-		if err := writeGenesisBlock(db, block, g.Config); err != nil {
-			return fmt.Errorf("writing block: %w", err)
-		}
-	} else if prev != hash {
+	switch prev := rawdb.ReadCanonicalHash(db, genesisNumber); {
+	case prev == (common.Hash{}):
+		return writeGenesisBlock(db, block, g.Config)
+	case prev != hash:
 		return &core.GenesisMismatchError{
 			Stored: prev,
 			New:    hash,
