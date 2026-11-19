@@ -10,11 +10,11 @@ This repository implements a Flare (and Songbird) node — a fork of [ava-labs/a
 
 ## Documentation
 
-**All technical and upstream-merge documentation lives in [`avalanchego/CLAUDE.md`](avalanchego/CLAUDE.md)**, kept in sync with its twin [`avalanchego/AGENTS.md`](avalanchego/AGENTS.md). That guide covers:
+**All technical and upstream-merge documentation lives in [`avalanchego/AGENTS.md`](avalanchego/AGENTS.md)** (`avalanchego/CLAUDE.md` only imports it for Claude Code). That guide covers:
 
 - module layout, build & test, module hygiene (`go.work`, libevm pinning), protobuf regeneration;
 - Flare-specific **avalanchego** modifications — network IDs, genesis, fork times, staking/0-rewards, eth-style signatures, big.Int validator weights, gossip;
 - **coreth** (`graft/coreth`) specifics — chain IDs, the daemon/prioritized-contract/state-connector/governance mechanisms, the libevm-no-fork note, and the per-file Flare-specific list;
 - the **Merge Guide** for merging ava-labs/avalanchego upstream into this fork (process, critical files, conflict resolution, post-merge checklist, known issues).
 
-(This file and root `AGENTS.md` are intentionally just this overview; keep them in sync.)
+(This file is intentionally just this overview. Root `CLAUDE.md` only imports it for Claude Code; edit this file.)
