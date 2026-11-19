@@ -86,6 +86,7 @@ func testApricotPhase2Extras() *cparams.ChainConfig {
 var (
 	deadBurnAddress    = common.HexToAddress("0x000000000000000000000000000000000000dEaD")
 	ftsoContractAddr   = common.HexToAddress("0x1000000000000000000000000000000000000003")
+	submitterAddr      = common.HexToAddress("0x2cA6571Daa15ce734Bbd0Bf27D5C9D16787fc33f")
 	daemonContractAddr = common.HexToAddress("0x1000000000000000000000000000000000000002")
 	governanceAddr     = common.HexToAddress("0x1000000000000000000000000000000000000007")
 
@@ -395,7 +396,8 @@ type applyTxEnv struct {
 }
 
 // testBlockTime is after every prioritised-contract activation time defined
-// in graft/coreth/core/daemon.go.
+// in graft/coreth/core/daemon.go, except the Songbird/Coston gas limit cap
+// activation (November/December 2026), which the cap tests set on the header explicitly.
 var testBlockTime = uint64(time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC).Unix())
 
 // newTestChainConfig returns a fresh all-forks-active config (mirroring
@@ -612,6 +614,112 @@ func testApplyTransactionWithExtrasSongbird(t *testing.T) {
 	assert.Equal(t, new(uint256.Int).Sub(initial, nominalFee), env.statedb.GetBalance(env.sender), "sender pays only the nominal fee")
 	assert.True(t, env.statedb.GetBalance(deadBurnAddress).IsZero(), "nothing burned to the dEaD address on Songbird")
 	assert.Equal(t, mint, env.statedb.GetBalance(daemonContractAddr), "daemon mint request honoured")
+
+	// Songbird (and Coston) get the Flare 3M gas limit cap for prioritised
+	// calls at a fixed block time: before it, any gas limit is refunded, which
+	// since Helicon (ACP-194 charges at least half of the gas limit, and the
+	// padding is refunded with the rest) made half of the block gas limit free
+	// block space for the nominal fee.
+	capActivation := dcore.PrioritisedGasLimitCapActivationTime(corethparams.SongbirdChainID)
+	require.NotZero(t, capActivation, "test setup: Songbird must schedule the gas limit cap")
+	require.Greater(t, capActivation, testBlockTime, "test setup: testBlockTime must predate the cap activation")
+
+	t.Run("gas_limit_above_cap_before_activation_is_prioritised", func(t *testing.T) {
+		env := newApplyTxEnv(t, corethparams.SongbirdChainID, mint)
+		env.header.Time = capActivation // the cap applies strictly after the activation time
+		initial := env.statedb.GetBalance(env.sender).Clone()
+
+		receipt, err := env.apply(t, &types.LegacyTx{
+			Nonce:    0,
+			To:       &ftsoContractAddr,
+			Gas:      3_000_001,
+			GasPrice: gasPrice,
+			Data:     ftsoData,
+		})
+		require.NoError(t, err, "ApplyTransactionWithExtras()")
+		require.Equal(t, types.ReceiptStatusSuccessful, receipt.Status, "receipt status")
+
+		assert.Equal(t, nominalFee, env.statedb.GetBalance(blackhole.Address), "nominal fee stays on the Songbird coinbase")
+		assert.Equal(t, new(uint256.Int).Sub(initial, nominalFee), env.statedb.GetBalance(env.sender), "sender pays only the nominal fee before the cap activation")
+	})
+
+	// From the same block time the FTSO v1 branch is retired on Songbird (and
+	// Coston): its contract accepts empty arrays from any sender, so the cap
+	// alone would leave the refund open to everyone. Not even a call within
+	// the cap is refunded.
+	t.Run("ftso_call_after_activation_is_not_prioritised", func(t *testing.T) {
+		env := newApplyTxEnv(t, corethparams.SongbirdChainID, mint)
+		env.header.Time = capActivation + 1
+		initial := env.statedb.GetBalance(env.sender).Clone()
+
+		receipt, err := env.apply(t, &types.LegacyTx{
+			Nonce:    0,
+			To:       &ftsoContractAddr,
+			Gas:      100_000,
+			GasPrice: gasPrice,
+			Data:     ftsoData,
+		})
+		require.NoError(t, err, "ApplyTransactionWithExtras()")
+		require.Equal(t, types.ReceiptStatusSuccessful, receipt.Status, "receipt status")
+
+		actualFee := feeOf(t, receipt.GasUsed, gasPrice)
+		require.True(t, actualFee.Gt(nominalFee), "test setup: actual fee must exceed the nominal fee")
+		assert.Equal(t, actualFee, env.statedb.GetBalance(blackhole.Address), "full fee stays on the Songbird coinbase, no refund")
+		assert.Equal(t, new(uint256.Int).Sub(initial, actualFee), env.statedb.GetBalance(env.sender), "sender pays the full fee for an FTSO call after the activation")
+		assert.Equal(t, mint, env.statedb.GetBalance(daemonContractAddr), "daemon still runs for successful txs")
+	})
+
+	// After the activation the cap is therefore exercised on the submitter
+	// branch, which needs a non-zero return value from the submitter contract.
+	submitterData := []byte{0x6c, 0x53, 0x2f, 0xae} // submit1()
+	newSubmitterEnv := func(t *testing.T) *applyTxEnv {
+		t.Helper()
+		env := newApplyTxEnv(t, corethparams.SongbirdChainID, mint)
+		env.header.Time = capActivation + 1
+		env.statedb.SetCode(submitterAddr, mintReturnCode(uint256.NewInt(1)))
+		return env
+	}
+
+	t.Run("gas_limit_above_cap_after_activation_is_not_prioritised", func(t *testing.T) {
+		env := newSubmitterEnv(t)
+		initial := env.statedb.GetBalance(env.sender).Clone()
+
+		receipt, err := env.apply(t, &types.LegacyTx{
+			Nonce:    0,
+			To:       &submitterAddr,
+			Gas:      3_000_001,
+			GasPrice: gasPrice,
+			Data:     submitterData,
+		})
+		require.NoError(t, err, "ApplyTransactionWithExtras()")
+		require.Equal(t, types.ReceiptStatusSuccessful, receipt.Status, "receipt status")
+		require.Less(t, receipt.GasUsed, uint64(3_000_000), "test setup: gas used must be below the cap")
+
+		actualFee := feeOf(t, receipt.GasUsed, gasPrice)
+		require.True(t, actualFee.Gt(nominalFee), "test setup: actual fee must exceed the nominal fee")
+		assert.Equal(t, actualFee, env.statedb.GetBalance(blackhole.Address), "full fee stays on the Songbird coinbase, no refund")
+		assert.Equal(t, new(uint256.Int).Sub(initial, actualFee), env.statedb.GetBalance(env.sender), "sender pays the full fee after the cap activation")
+		assert.Equal(t, mint, env.statedb.GetBalance(daemonContractAddr), "daemon still runs for successful txs")
+	})
+
+	t.Run("gas_limit_at_cap_after_activation_is_prioritised", func(t *testing.T) {
+		env := newSubmitterEnv(t)
+		initial := env.statedb.GetBalance(env.sender).Clone()
+
+		receipt, err := env.apply(t, &types.LegacyTx{
+			Nonce:    0,
+			To:       &submitterAddr,
+			Gas:      3_000_000,
+			GasPrice: gasPrice,
+			Data:     submitterData,
+		})
+		require.NoError(t, err, "ApplyTransactionWithExtras()")
+		require.Equal(t, types.ReceiptStatusSuccessful, receipt.Status, "receipt status")
+		require.True(t, feeOf(t, receipt.GasUsed, gasPrice).Gt(nominalFee), "test setup: actual fee must exceed the nominal fee")
+
+		assert.Equal(t, nominalFee, env.statedb.GetBalance(blackhole.Address), "nominal fee stays on the Songbird coinbase")
+		assert.Equal(t, new(uint256.Int).Sub(initial, nominalFee), env.statedb.GetBalance(env.sender), "sender pays only the nominal fee at the cap")
+	})
 }
 
 // TestApplyTransactionWithExtrasNonFlareChain asserts upstream-equivalent

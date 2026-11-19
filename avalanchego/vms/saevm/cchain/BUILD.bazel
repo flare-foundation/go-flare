@@ -120,6 +120,7 @@ go_test(
     srcs = [
         "api_test.go",
         "config_test.go",
+        "factory_flare_test.go",
         "genesis_flare_test.go",
         "genesis_test.go",
         "gossip_test.go",
