@@ -6,7 +6,7 @@ Here are listed specific changes to the code for the Flare and Songbird networks
 
 This release updates the Flare and Songbird codebase to AvalancheGo v1.15.3.
 
-The upgrade is optional but encouraged. It is compatible with v1.15.1 and v1.15.2 and does not schedule any new fork times.
+The upgrade is optional but encouraged. It is compatible with v1.15.2 and does not schedule any new fork times.
 
 **Update to this version only from v1.15.1 or later, on a node that has already passed the Helicon activation.** Like v1.15.2, this version does not contain the pre-Helicon C-chain VM and cannot continue from a database that was last used before Helicon activated on its network. A node that still runs v1.14.x or older, or that has been offline since before the activation, must first run v1.15.1 until its C-chain has bootstrapped past the Helicon activation, and only then be updated to v1.15.3. Alternatively, such a node can be started on v1.15.3 with an empty database and synced from scratch.
 
