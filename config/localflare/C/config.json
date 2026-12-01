@@ -7,6 +7,8 @@
       "chain",
       "tx",
       "subscription",
+      "filter",
+      "logs",
       "avalanche",
       "trace",
       "db",

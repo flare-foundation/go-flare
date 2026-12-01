@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params"
 	"github.com/ava-labs/avalanchego/graft/evm/core/state/snapshot"
 	"github.com/ava-labs/libevm/common"
 	ethcore "github.com/ava-labs/libevm/core"
@@ -22,8 +21,8 @@ import (
 
 // Test prioritized contract (Submitter) being partially refunded when fee is high
 func TestStateTransitionPrioritizedContract(t *testing.T) {
-	configs := []*params.ChainConfig{
-		params.TestFlareChainConfig,
+	configs := []*ethparams.ChainConfig{
+		testFlareChainConfig(),
 	}
 
 	for _, config := range configs {
@@ -111,8 +110,8 @@ func TestStateTransitionPrioritizedContract(t *testing.T) {
 
 // Test that daemon contract is invoked after a transaction is successfully executed
 func TestStateTransitionDaemon(t *testing.T) {
-	configs := []*params.ChainConfig{
-		params.TestFlareChainConfig,
+	configs := []*ethparams.ChainConfig{
+		testFlareChainConfig(),
 	}
 
 	for _, config := range configs {

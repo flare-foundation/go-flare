@@ -29,7 +29,7 @@ var (
 		Name:  Client,
 		Major: 1,
 		Minor: 15,
-		Patch: 2,
+		Patch: 3,
 	}
 	MinimumCompatibleVersion = &Application{
 		Name:  Client,
@@ -47,7 +47,7 @@ var (
 	CurrentSgb = &Application{
 		Major: 0,
 		Minor: 13,
-		Patch: 2,
+		Patch: 3,
 	}
 	CurrentSgbApp = &Application{
 		Name:  Client,

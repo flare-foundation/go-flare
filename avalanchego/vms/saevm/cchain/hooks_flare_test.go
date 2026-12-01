@@ -11,13 +11,13 @@ import (
 	"github.com/ava-labs/libevm/core/types"
 	"github.com/stretchr/testify/require"
 
-	"github.com/ava-labs/avalanchego/graft/coreth/params/extras"
 	"github.com/ava-labs/avalanchego/graft/coreth/plugin/evm/customtypes"
 	"github.com/ava-labs/avalanchego/snow"
 	"github.com/ava-labs/avalanchego/snow/snowtest"
 	"github.com/ava-labs/avalanchego/upgrade"
 	"github.com/ava-labs/avalanchego/upgrade/upgradetest"
 	"github.com/ava-labs/avalanchego/utils/constants"
+	"github.com/ava-labs/avalanchego/vms/saevm/cchain/cparams"
 	"github.com/ava-labs/avalanchego/vms/saevm/cchain/dynamic"
 	"github.com/ava-labs/avalanchego/vms/saevm/cchain/tx/txtest"
 )
@@ -64,10 +64,8 @@ func TestPriceExponentFlareSeed(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			config := &extras.ChainConfig{
-				AvalancheContext: extras.AvalancheContext{
-					SnowCtx: &snow.Context{NetworkID: test.networkID},
-				},
+			config := &cparams.ChainConfig{
+				SnowCtx: &snow.Context{NetworkID: test.networkID},
 			}
 			require.Equal(t, test.want, priceExponent(config, test.header))
 		})

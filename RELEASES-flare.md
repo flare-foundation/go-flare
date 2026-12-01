@@ -2,6 +2,24 @@
 
 Here are listed specific changes to the code for the Flare and Songbird networks. For a comprehensive list of general changes, see [here](./avalanchego/RELEASES.md) for the AvalancheGo project — which, since v1.14.x, also contains Coreth (grafted in at `avalanchego/graft/coreth`).
 
+## v1.15.3
+
+This release updates the Flare and Songbird codebase to AvalancheGo v1.15.3.
+
+The upgrade is optional but encouraged.
+
+**Every node that runs v1.15.1 or v1.15.2 can be updated directly to v1.15.3**, on the Flare, Songbird, Coston2 and Coston networks. A node on v1.15.1 does not have to be updated to v1.15.2 first; it also receives the changes of v1.15.2, so the v1.15.2 notes below apply to it as well.
+
+**Do not update a node directly from v1.14.x or older.** Like v1.15.2, this version does not contain the pre-Helicon C-chain VM and cannot continue from a database that was last used before Helicon activated on its network. A node that still runs v1.14.x or older, or that has been offline since before the activation, must first run v1.15.1 until its C-chain has bootstrapped past the Helicon activation, and only then be updated to v1.15.3. Alternatively, such a node can be started on v1.15.3 with an empty database and synced from scratch.
+
+See the [AvalancheGo v1.15.3 release notes](./avalanchego/RELEASES.md) for the complete list of changes. Among others, it fixes C-chain log queries (`eth_getLogs`, `eth_getFilterLogs`) that failed with `failed to get logs for block #N` when the range reached a block that was accepted but not yet executed, and the C-chain block builder ordering pending transactions inconsistently.
+
+### Note:
+
+ * **A C-chain config that sets `apis` must add `filter` and `logs`.** `eth_getLogs` and the polling filter methods (`eth_newFilter`, `eth_getFilterChanges`, ...) moved out of `subscription` into these two new APIs; a list without them answers such calls with `the method eth_getLogs does not exist/is not available`. A config without an `apis` list is not affected.
+ * v1.15.1 and v1.15.2 fail to start with `unknown API: "filter"` when the config lists the new names. Add them together with the update to v1.15.3, not before, and remove them again when rolling back.
+ * The C-chain state sync peer metrics `avalanche_evm_p2p_peer_tracker_*` are now reported per sync protocol. Dashboards and alerts that use the old names must be updated.
+
 ## v1.15.2
 
 This release updates the Flare and Songbird codebase to AvalancheGo v1.15.2.

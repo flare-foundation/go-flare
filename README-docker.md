@@ -71,6 +71,8 @@ The flare node can be configured by specifying your own configuration for the di
 
 The C-chain API allowlist is set with the `apis` option; the available names are listed in the [C-chain config reference](https://github.com/flare-foundation/go-flare/blob/main/avalanchego/vms/saevm/cchain/config.md#available-apis). The former `eth-apis` option was replaced by `apis` in v1.15.1 (Helicon upgrade) and removed in v1.15.2: the node ignores it and logs a warning, as for any other unrecognized option. The `admin-api-enabled` and `admin-api-dir` options are no longer supported.
 
+Since v1.15.3, `eth_getLogs` is served by the `logs` API and the polling filter methods (`eth_newFilter`, `eth_getFilterChanges`, ...) by the `filter` API; both were part of `subscription` before. A config that sets `apis` must list them to keep serving these methods, as the examples below do. Older versions reject the two names, so do not add them before updating the node.
+
 ### External API configuration
 
 The external API configuration is set to only respond to API calls so it offloads the other internal nodes. What makes it external is the relatively small set of functions that it exposes which are meant for public use. The node with this configuration exposes the HTTP port (default: 9650) and does not need any publicly open ports to work.
@@ -80,6 +82,8 @@ The external API configuration is set to only respond to API calls so it offload
   "apis": [
     "avalanche",
     "chain",
+    "filter",
+    "logs",
     "net",
     "price",
     "subscription",
@@ -99,6 +103,8 @@ Similarly to the external API configuration, this one also responds to API calls
     "avalanche",
     "chain",
     "db",
+    "filter",
+    "logs",
     "net",
     "price",
     "subscription",

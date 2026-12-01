@@ -9,19 +9,15 @@ package(default_visibility = [
 go_library(
     name = "pchaingateway",
     srcs = [
-        "config.go",
         "contract.go",
         "errors.go",
         "gas.go",
         "handlers.go",
-        "module.go",
     ],
     embedsrcs = ["IPChainGateway.abi"],
     importpath = "github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/pchaingateway",
     deps = [
         "//graft/coreth/precompile/contract",
-        "//graft/coreth/precompile/modules",
-        "//graft/coreth/precompile/precompileconfig",
         "//ids",
         "//snow/pchain",
         "//utils/constants",
@@ -38,15 +34,13 @@ go_library(
 graft_go_test(
     name = "pchaingateway_test",
     srcs = [
-        "config_test.go",
         "contract_test.go",
+        "export_test.go",
     ],
     embed = [":pchaingateway"],
     deps = [
         "//graft/coreth/precompile/contract",
-        "//graft/coreth/precompile/precompileconfig",
         "//graft/coreth/precompile/precompiletest",
-        "//graft/evm/utils",
         "//ids",
         "//snow",
         "//snow/pchain",

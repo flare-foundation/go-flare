@@ -24,10 +24,10 @@ import (
 	"github.com/ava-labs/libevm/crypto"
 
 	"github.com/ava-labs/avalanchego/graft/coreth/nativeasset"
-	"github.com/ava-labs/avalanchego/graft/coreth/params/extras"
 	"github.com/ava-labs/avalanchego/snow"
 	networkconstants "github.com/ava-labs/avalanchego/utils/constants"
 	"github.com/ava-labs/avalanchego/vms/evm/blackhole"
+	"github.com/ava-labs/avalanchego/vms/saevm/cchain/cparams"
 
 	dcore "github.com/ava-labs/avalanchego/graft/coreth/core"
 	corethparams "github.com/ava-labs/avalanchego/graft/coreth/params"
@@ -47,6 +47,40 @@ func withCChainExtras(t *testing.T, fn func(t *testing.T)) {
 		fn(t)
 		return nil
 	}), "WithTempRegisteredExtras()")
+}
+
+// testHeliconExtras returns coreth chain-config extras with every upgrade up
+// to Helicon active from genesis, and testApricotPhase2Extras ones with only
+// Apricot Phases 1 and 2 (the former extras.TestHeliconChainConfig and
+// extras.TestApricotPhase2Config; upstream removed the Test*ChainConfig ladder
+// in v1.15.3). Both carry a non-Flare SnowCtx, as those did.
+func testHeliconExtras() cparams.ChainConfig {
+	return cparams.ChainConfig{
+		ApricotPhase1Timestamp:     new(uint64),
+		ApricotPhase2Timestamp:     new(uint64),
+		ApricotPhase3Timestamp:     new(uint64),
+		ApricotPhase4Timestamp:     new(uint64),
+		ApricotPhase5Timestamp:     new(uint64),
+		ApricotPhasePre6Timestamp:  new(uint64),
+		ApricotPhase6Timestamp:     new(uint64),
+		ApricotPhasePost6Timestamp: new(uint64),
+		BanffTimestamp:             new(uint64),
+		CortinaTimestamp:           new(uint64),
+		DurangoTimestamp:           new(uint64),
+		EtnaTimestamp:              new(uint64),
+		FortunaTimestamp:           new(uint64),
+		GraniteTimestamp:           new(uint64),
+		HeliconTimestamp:           new(uint64),
+		SnowCtx:                    &snow.Context{NetworkID: networkconstants.MainnetID},
+	}
+}
+
+func testApricotPhase2Extras() *cparams.ChainConfig {
+	return &cparams.ChainConfig{
+		ApricotPhase1Timestamp: new(uint64),
+		ApricotPhase2Timestamp: new(uint64),
+		SnowCtx:                &snow.Context{NetworkID: networkconstants.MainnetID},
+	}
 }
 
 var (
@@ -730,7 +764,7 @@ func TestIsLegacyCorethBlock(t *testing.T) {
 	withCChainExtras(t, func(t *testing.T) {
 		corethConfig := func(heliconTime *uint64) *ethparams.ChainConfig {
 			config := newTestChainConfig(corethparams.LocalFlareChainID)
-			chainExtras := *extras.TestHeliconChainConfig
+			chainExtras := testHeliconExtras()
 			chainExtras.HeliconTimestamp = heliconTime
 			chainExtras.SnowCtx = &snow.Context{NetworkID: networkconstants.LocalFlareID}
 			corethparams.WithExtra(config, &chainExtras)
@@ -800,7 +834,7 @@ func testApplyTransactionHeliconBoundary(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			env := newApplyTxEnv(t, corethparams.LocalFlareChainID, uint256.NewInt(0))
-			chainExtras := *extras.TestHeliconChainConfig
+			chainExtras := testHeliconExtras()
 			chainExtras.HeliconTimestamp = &heliconTime
 			chainExtras.SnowCtx = &snow.Context{NetworkID: networkconstants.LocalFlareID}
 			corethparams.WithExtra(env.config, &chainExtras)
@@ -854,7 +888,7 @@ func testApplyTransactionWithExtrasDaemonInvalidation(t *testing.T) {
 	// still returns its 32-byte mint request.
 	newEnv := func(t *testing.T, blockTime uint64) *applyTxEnv {
 		env := newApplyTxEnv(t, corethparams.FlareChainID, mint)
-		corethparams.WithExtra(env.config, extras.TestApricotPhase2Config)
+		corethparams.WithExtra(env.config, testApricotPhase2Extras())
 		env.statedb.SetCode(daemonContractAddr,
 			delegateCallMintReturnCode(nativeasset.NativeAssetBalanceAddr, mint))
 		env.header.Time = blockTime

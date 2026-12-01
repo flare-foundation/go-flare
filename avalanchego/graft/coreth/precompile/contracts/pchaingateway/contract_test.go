@@ -1,7 +1,7 @@
 // (c) 2026, Flare Network. All rights reserved.
 // See the file LICENSE for licensing terms.
 
-package pchaingateway
+package pchaingateway_test
 
 import (
 	"bytes"
@@ -26,6 +26,8 @@ import (
 	"github.com/ava-labs/avalanchego/utils/crypto/secp256k1"
 	"github.com/ava-labs/avalanchego/utils/formatting/address"
 	"github.com/ava-labs/avalanchego/vms/secp256k1fx"
+
+	. "github.com/ava-labs/avalanchego/graft/coreth/precompile/contracts/pchaingateway"
 )
 
 // fakeReader is an in-memory pchain.Reader that charges the configured
@@ -436,7 +438,7 @@ func fixtureTx(blk *pchain.Block, inputs map[uint32][]pchain.Input, outputs map[
 	if uint32(len(outs)) > maxOutputs {
 		outs = outs[:maxOutputs]
 	}
-	return toTx(blk.Txs[index], ins, outs)
+	return ToTx(blk.Txs[index], ins, outs)
 }
 
 func TestABISelectorsAndSignatures(t *testing.T) {
@@ -464,7 +466,7 @@ func TestPackUnpackRoundTrips(t *testing.T) {
 
 	// Nested dynamic tuples must survive a round trip through the hand-written ABI.
 	txsOut := GetTransactionsOutput{
-		Txs:       []Tx{expectedTx(t, 0, 8, 8), expectedTx(t, 3, 8, 0), toTx(testBlock.Txs[4], nil, nil), expectedTransferTx(t, 0, 8, 8), expectedTransferTx(t, 1, 0, 8)},
+		Txs:       []Tx{expectedTx(t, 0, 8, 8), expectedTx(t, 3, 8, 0), ToTx(testBlock.Txs[4], nil, nil), expectedTransferTx(t, 0, 8, 8), expectedTransferTx(t, 1, 0, 8)},
 		NextIndex: 5,
 	}
 	packed, err := PackGetTransactionsOutput(txsOut)
@@ -473,14 +475,14 @@ func TestPackUnpackRoundTrips(t *testing.T) {
 	require.NoError(err)
 	require.Equal(txsOut, unpacked)
 
-	inputsOut := GetTransactionInputsOutput{Inputs: []Input{toInput(testInputs[0][0]), toInput(testInputs[5][0])}, InputCount: 7}
+	inputsOut := GetTransactionInputsOutput{Inputs: []Input{ToInput(testInputs[0][0]), ToInput(testInputs[5][0])}, InputCount: 7}
 	packed, err = PackGetTransactionInputsOutput(inputsOut)
 	require.NoError(err)
 	unpackedInputs, err := UnpackGetTransactionInputsOutput(packed)
 	require.NoError(err)
 	require.Equal(inputsOut, unpackedInputs)
 
-	outputsOut := GetTransactionOutputsOutput{Outputs: []Output{toOutput(transferOutputs[2][0]), toOutput(transferOutputs[2][1])}, OutputCount: 9}
+	outputsOut := GetTransactionOutputsOutput{Outputs: []Output{ToOutput(transferOutputs[2][0]), ToOutput(transferOutputs[2][1])}, OutputCount: 9}
 	packed, err = PackGetTransactionOutputsOutput(outputsOut)
 	require.NoError(err)
 	unpackedOutputs, err := UnpackGetTransactionOutputsOutput(packed)
@@ -540,7 +542,7 @@ func TestGetPChainHeight(t *testing.T) {
 			SetupBlockContext: withoutBound,
 			SuppliedGas:       GetPChainHeightGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonHeightNotCommitted),
+			ExpectedRes:       RevertReason(ReasonHeightNotCommitted),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -552,7 +554,7 @@ func TestGetPChainHeight(t *testing.T) {
 			ExpectedErr:       vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetNativeAssetId(t *testing.T) {
@@ -576,7 +578,7 @@ func TestGetNativeAssetId(t *testing.T) {
 			ExpectedErr: vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 // TestGetNativeAssetIdWithoutChainContextInvalidates covers the node-local
@@ -589,10 +591,10 @@ func TestGetNativeAssetIdWithoutChainContextInvalidates(t *testing.T) {
 	accessibleState.EXPECT().GetSnowContext().Return(nil).AnyTimes()
 	accessibleState.EXPECT().GetPrecompileEnv().Return(env).AnyTimes()
 
-	input := stripSelector(mustPack(t)(PackGetNativeAssetId()))
-	res, remainingGas, err := getNativeAssetId(accessibleState, common.Address{}, ContractAddress, input, GetNativeAssetIdGas, true)
-	require.ErrorIs(err, errChainContextUnavailable)
-	require.ErrorIs(env.invalidated, errChainContextUnavailable)
+	input := mustPack(t)(PackGetNativeAssetId())
+	res, remainingGas, err := PChainGatewayPrecompile.Run(accessibleState, common.Address{}, ContractAddress, input, GetNativeAssetIdGas, true)
+	require.ErrorIs(err, ErrChainContextUnavailable)
+	require.ErrorIs(env.invalidated, ErrChainContextUnavailable)
 	require.Nil(res)
 	require.Zero(remainingGas)
 }
@@ -663,7 +665,7 @@ func TestAssetIdsAreExposed(t *testing.T) {
 			})),
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetBlock(t *testing.T) {
@@ -708,7 +710,7 @@ func TestGetBlock(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetBlockGas(0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonHeightAboveBound),
+			ExpectedRes:       RevertReason(ReasonHeightAboveBound),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -718,7 +720,7 @@ func TestGetBlock(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetBlockGas(0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonHeightNotCommitted),
+			ExpectedRes:       RevertReason(ReasonHeightNotCommitted),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -728,7 +730,7 @@ func TestGetBlock(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetBlockGas(0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonInvalidInput),
+			ExpectedRes:       RevertReason(ReasonInvalidInput),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -755,10 +757,10 @@ func TestGetBlock(t *testing.T) {
 			PrecompileEnv:     env,
 			SuppliedGas:       GetBlockGas(0),
 			ReadOnly:          true,
-			ExpectedErr:       errPChainReaderUnavailable,
+			ExpectedErr:       ErrPChainReaderUnavailable,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetTransactions(t *testing.T) {
@@ -786,7 +788,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas:       GetTransactionsGas(32, 8, 0, decodedBytes(0, 0, 1)+testInputBytes[2][0]+testInputBytes[3][0]+testInputBytes[5][0], 3+1+1+1), // all inline inputs
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{expectedTx(t, 0, 8, 0), expectedTx(t, 2, 8, 0), expectedTx(t, 3, 8, 0), toTx(testBlock.Txs[4], nil, nil), expectedTx(t, 5, 8, 0)},
+				Txs:       []Tx{expectedTx(t, 0, 8, 0), expectedTx(t, 2, 8, 0), expectedTx(t, 3, 8, 0), ToTx(testBlock.Txs[4], nil, nil), expectedTx(t, 5, 8, 0)},
 				NextIndex: 6,
 			})),
 		},
@@ -798,7 +800,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas:       GetTransactionsGas(32, 0, 0, testBlockBytes, 0),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{toTx(testBlock.Txs[3], nil, nil), toTx(testBlock.Txs[4], nil, nil)},
+				Txs:       []Tx{ToTx(testBlock.Txs[3], nil, nil), ToTx(testBlock.Txs[4], nil, nil)},
 				NextIndex: 6,
 			})),
 		},
@@ -839,7 +841,7 @@ func TestGetTransactions(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionsGas(1, 0, 0, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonTxIndexOutOfRange),
+			ExpectedRes:       RevertReason(ReasonTxIndexOutOfRange),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -858,7 +860,7 @@ func TestGetTransactions(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonPageSizeExceedsCap),
+			ExpectedRes:       RevertReason(ReasonPageSizeExceedsCap),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -868,7 +870,7 @@ func TestGetTransactions(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonPageSizeExceedsCap),
+			ExpectedRes:       RevertReason(ReasonPageSizeExceedsCap),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -878,7 +880,7 @@ func TestGetTransactions(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionsGas(4, 2, 0, 0, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonHeightAboveBound),
+			ExpectedRes:       RevertReason(ReasonHeightAboveBound),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -898,7 +900,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas:       GetTransactionsGas(32, 0, 8, testBlockBytes, 2+1+1+2), // output owner addresses of txs 0, 2, 3, 5
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{expectedTx(t, 0, 0, 8), expectedTx(t, 2, 0, 8), expectedTx(t, 3, 0, 8), toTx(testBlock.Txs[4], nil, nil), expectedTx(t, 5, 0, 8)},
+				Txs:       []Tx{expectedTx(t, 0, 0, 8), expectedTx(t, 2, 0, 8), expectedTx(t, 3, 0, 8), ToTx(testBlock.Txs[4], nil, nil), expectedTx(t, 5, 0, 8)},
 				NextIndex: 6,
 			})),
 		},
@@ -924,7 +926,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas: GetTransactionsGas(32, 8, 8, transferDecodedBytes(0, 0, 1)+transferInputBytes[1][0]+transferInputBytes[2][0], 3+6),
 			ReadOnly:    true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{expectedTransferTx(t, 0, 8, 8), expectedTransferTx(t, 1, 8, 8), expectedTransferTx(t, 2, 8, 8), toTx(transferBlock.Txs[3], nil, nil)},
+				Txs:       []Tx{expectedTransferTx(t, 0, 8, 8), expectedTransferTx(t, 1, 8, 8), expectedTransferTx(t, 2, 8, 8), ToTx(transferBlock.Txs[3], nil, nil)},
 				NextIndex: 4,
 			})),
 		},
@@ -936,7 +938,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas:       GetTransactionsGas(32, 0, 0, transferBlockBytes, 0),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{toTx(transferBlock.Txs[0], nil, nil), toTx(transferBlock.Txs[1], nil, nil), toTx(transferBlock.Txs[2], nil, nil)},
+				Txs:       []Tx{ToTx(transferBlock.Txs[0], nil, nil), ToTx(transferBlock.Txs[1], nil, nil), ToTx(transferBlock.Txs[2], nil, nil)},
 				NextIndex: 4,
 			})),
 		},
@@ -948,7 +950,7 @@ func TestGetTransactions(t *testing.T) {
 			SuppliedGas:       GetTransactionsGas(32, 8, 8, transferBlockBytes, 0),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionsOutput(GetTransactionsOutput{
-				Txs:       []Tx{toTx(transferBlock.Txs[3], nil, nil)},
+				Txs:       []Tx{ToTx(transferBlock.Txs[3], nil, nil)},
 				NextIndex: 4,
 			})),
 		},
@@ -959,11 +961,11 @@ func TestGetTransactions(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonPageSizeExceedsCap),
+			ExpectedRes:       RevertReason(ReasonPageSizeExceedsCap),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetTransactionInputs(t *testing.T) {
@@ -982,7 +984,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SuppliedGas:       GetTransactionInputsGas(64, decodedBytes(0, 0, 1), 4),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionInputsOutput(GetTransactionInputsOutput{
-				Inputs:     []Input{toInput(testInputs[0][0]), toInput(testInputs[0][1])},
+				Inputs:     []Input{ToInput(testInputs[0][0]), ToInput(testInputs[0][1])},
 				InputCount: 2,
 			})),
 		},
@@ -994,7 +996,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SuppliedGas:       GetTransactionInputsGas(1, decodedBytes(0, 1), 1),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionInputsOutput(GetTransactionInputsOutput{
-				Inputs:     []Input{toInput(testInputs[0][1])},
+				Inputs:     []Input{ToInput(testInputs[0][1])},
 				InputCount: 2,
 			})),
 		},
@@ -1006,7 +1008,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SuppliedGas:       GetTransactionInputsGas(8, decodedBytes(5, 0), 0),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionInputsOutput(GetTransactionInputsOutput{
-				Inputs:     []Input{toInput(testInputs[5][0])},
+				Inputs:     []Input{ToInput(testInputs[5][0])},
 				InputCount: 1,
 			})),
 		},
@@ -1017,7 +1019,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonPageSizeExceedsCap),
+			ExpectedRes:       RevertReason(ReasonPageSizeExceedsCap),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1046,7 +1048,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SuppliedGas:       GetTransactionInputsGas(8, decodedBytes(2, 0), 0),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionInputsOutput(GetTransactionInputsOutput{
-				Inputs:     []Input{toInput(ownerlessInput)},
+				Inputs:     []Input{ToInput(ownerlessInput)},
 				InputCount: 1,
 			})),
 		},
@@ -1057,7 +1059,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionInputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonUnsupportedTx),
+			ExpectedRes:       RevertReason(ReasonUnsupportedTx),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1067,7 +1069,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionInputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonTxIndexOutOfRange),
+			ExpectedRes:       RevertReason(ReasonTxIndexOutOfRange),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1077,7 +1079,7 @@ func TestGetTransactionInputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionInputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonInputIndexOutOfRange),
+			ExpectedRes:       RevertReason(ReasonInputIndexOutOfRange),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1088,12 +1090,12 @@ func TestGetTransactionInputs(t *testing.T) {
 			SuppliedGas:       GetTransactionInputsGas(64, transferDecodedBytes(0, 0), 1),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionInputsOutput(GetTransactionInputsOutput{
-				Inputs:     []Input{toInput(transferInputs[0][0]), toInput(transferInputs[0][1])},
+				Inputs:     []Input{ToInput(transferInputs[0][0]), ToInput(transferInputs[0][1])},
 				InputCount: 2,
 			})),
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetStakeOwner(t *testing.T) {
@@ -1193,7 +1195,7 @@ func TestGetStakeOwner(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetStakeOwnerGas(testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonUnsupportedTx),
+			ExpectedRes:       RevertReason(ReasonUnsupportedTx),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1289,7 +1291,7 @@ func TestGetStakeOwner(t *testing.T) {
 			ExpectedErr:       vm.ErrOutOfGas,
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 func TestGetTransactionOutputs(t *testing.T) {
@@ -1310,7 +1312,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SuppliedGas:       GetTransactionOutputsGas(64, testBlockBytes, 2),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionOutputsOutput(GetTransactionOutputsOutput{
-				Outputs:     []Output{toOutput(testOutputs[0][0]), toOutput(testOutputs[0][1])},
+				Outputs:     []Output{ToOutput(testOutputs[0][0]), ToOutput(testOutputs[0][1])},
 				OutputCount: 2,
 			})),
 		},
@@ -1322,7 +1324,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SuppliedGas:       GetTransactionOutputsGas(64, transferBlockBytes, 2),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionOutputsOutput(GetTransactionOutputsOutput{
-				Outputs:     []Output{toOutput(transferOutputs[1][0]), toOutput(transferOutputs[1][1])},
+				Outputs:     []Output{ToOutput(transferOutputs[1][0]), ToOutput(transferOutputs[1][1])},
 				OutputCount: 2,
 			})),
 		},
@@ -1334,7 +1336,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SuppliedGas:       GetTransactionOutputsGas(1, transferBlockBytes, 2),
 			ReadOnly:          true,
 			ExpectedRes: mustPack(t)(PackGetTransactionOutputsOutput(GetTransactionOutputsOutput{
-				Outputs:     []Output{toOutput(transferOutputs[2][1])},
+				Outputs:     []Output{ToOutput(transferOutputs[2][1])},
 				OutputCount: 2,
 			})),
 		},
@@ -1363,7 +1365,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionOutputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonOutputIndexOutOfRange),
+			ExpectedRes:       RevertReason(ReasonOutputIndexOutOfRange),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1373,7 +1375,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionOutputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonUnsupportedTx),
+			ExpectedRes:       RevertReason(ReasonUnsupportedTx),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1383,7 +1385,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionOutputsGas(1, testBlockBytes, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonTxIndexOutOfRange),
+			ExpectedRes:       RevertReason(ReasonTxIndexOutOfRange),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1393,7 +1395,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonPageSizeExceedsCap),
+			ExpectedRes:       RevertReason(ReasonPageSizeExceedsCap),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1403,7 +1405,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       GetTransactionOutputsGas(4, 0, 0),
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonHeightAboveBound),
+			ExpectedRes:       RevertReason(ReasonHeightAboveBound),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1433,7 +1435,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			SnowContext:       snowCtx,
 			SuppliedGas:       BlockReadGas,
 			ReadOnly:          true,
-			ExpectedRes:       revertReason(reasonInvalidInput),
+			ExpectedRes:       RevertReason(ReasonInvalidInput),
 			ExpectedErr:       vm.ErrExecutionReverted,
 		},
 		{
@@ -1450,7 +1452,7 @@ func TestGetTransactionOutputs(t *testing.T) {
 			},
 		},
 	}
-	precompiletest.RunPrecompileTests(t, Module, tests)
+	precompiletest.RunPrecompileTests(t, ContractAddress, PChainGatewayPrecompile, tests)
 }
 
 // errDatabaseCorrupted stands in for a node-local reader failure.
@@ -1460,18 +1462,18 @@ func TestStakeOwnerCandidates(t *testing.T) {
 	require := require.New(t)
 
 	in := pchain.Input{Addresses: []ids.ShortID{addrA, addrB, addrC}, SigIndices: []uint32{1}}
-	require.Equal([]ids.ShortID{addrB}, stakeOwnerCandidates(in))
+	require.Equal([]ids.ShortID{addrB}, StakeOwnerCandidates(in))
 
 	// Without signature indices every owner is a candidate.
 	in.SigIndices = nil
-	require.Equal([]ids.ShortID{addrA, addrB, addrC}, stakeOwnerCandidates(in))
+	require.Equal([]ids.ShortID{addrA, addrB, addrC}, StakeOwnerCandidates(in))
 
 	// Out-of-range indices fall back to every owner.
 	in.SigIndices = []uint32{9}
-	require.Equal([]ids.ShortID{addrA, addrB, addrC}, stakeOwnerCandidates(in))
+	require.Equal([]ids.ShortID{addrA, addrB, addrC}, StakeOwnerCandidates(in))
 
 	// A single owner needs no signatures to be attributed.
-	require.Equal([]ids.ShortID{addrD}, stakeOwnerCandidates(pchain.Input{Addresses: []ids.ShortID{addrD}}))
+	require.Equal([]ids.ShortID{addrD}, StakeOwnerCandidates(pchain.Input{Addresses: []ids.ShortID{addrD}}))
 }
 
 func TestSignatureOf(t *testing.T) {
@@ -1483,22 +1485,22 @@ func TestSignatureOf(t *testing.T) {
 		SigIndices: []uint32{0, 2},
 		Signatures: [][pchain.SignatureLen]byte{sigA, sigC},
 	}
-	got, ok := signatureOf(in, addrA)
+	got, ok := SignatureOf(in, addrA)
 	require.True(ok)
 	require.Equal(sigA[:], got)
-	got, ok = signatureOf(in, addrC)
+	got, ok = SignatureOf(in, addrC)
 	require.True(ok)
 	require.Equal(sigC[:], got)
 
 	// An owner that did not sign has no signature.
-	_, ok = signatureOf(in, addrB)
+	_, ok = SignatureOf(in, addrB)
 	require.False(ok)
 
 	// Fewer signatures than signature indices: the rest have none.
 	in.Signatures = in.Signatures[:1]
-	_, ok = signatureOf(in, addrC)
+	_, ok = SignatureOf(in, addrC)
 	require.False(ok)
-	_, ok = signatureOf(pchain.Input{Addresses: []ids.ShortID{addrA}, SigIndices: []uint32{0}}, addrA)
+	_, ok = SignatureOf(pchain.Input{Addresses: []ids.ShortID{addrA}, SigIndices: []uint32{0}}, addrA)
 	require.False(ok)
 
 	// An out-of-range index is skipped; the position still counts.
@@ -1507,7 +1509,7 @@ func TestSignatureOf(t *testing.T) {
 		SigIndices: []uint32{5, 0},
 		Signatures: [][pchain.SignatureLen]byte{sigC, sigA},
 	}
-	got, ok = signatureOf(in, addrA)
+	got, ok = SignatureOf(in, addrA)
 	require.True(ok)
 	require.Equal(sigA[:], got)
 }
@@ -1522,20 +1524,20 @@ func TestCChainOwner(t *testing.T) {
 
 	// Both signing schemes recover the same key and hence the same EVM
 	// address.
-	got, ok := cChainOwner(unsignedBytes, owner(sigs(unsignedBytes, keyA)), addrA)
+	got, ok := CChainOwner(unsignedBytes, owner(sigs(unsignedBytes, keyA)), addrA)
 	require.True(ok)
 	require.Equal(keyA.EthAddress(), got)
-	got, ok = cChainOwner(unsignedBytes, owner(ethSigs(unsignedBytes, keyA)), addrA)
+	got, ok = CChainOwner(unsignedBytes, owner(ethSigs(unsignedBytes, keyA)), addrA)
 	require.True(ok)
 	require.Equal(keyA.EthAddress(), got)
 
 	// A signature over other bytes, by another key, or none at all does not
 	// recover to the owner.
-	_, ok = cChainOwner([]byte("another transaction"), owner(sigs(unsignedBytes, keyA)), addrA)
+	_, ok = CChainOwner([]byte("another transaction"), owner(sigs(unsignedBytes, keyA)), addrA)
 	require.False(ok)
-	_, ok = cChainOwner(unsignedBytes, owner(sigs(unsignedBytes, keyE)), addrA)
+	_, ok = CChainOwner(unsignedBytes, owner(sigs(unsignedBytes, keyE)), addrA)
 	require.False(ok)
-	_, ok = cChainOwner(unsignedBytes, owner(nil), addrA)
+	_, ok = CChainOwner(unsignedBytes, owner(nil), addrA)
 	require.False(ok)
 }
 
@@ -1563,7 +1565,7 @@ func TestSmallestBech32PrefersStringOrder(t *testing.T) {
 	}
 	require.True(found, "could not find a pair whose byte and bech32 orderings disagree")
 
-	owner, err := smallestBech32(hrp, []ids.ShortID{first, second})
+	owner, err := SmallestBech32(hrp, []ids.ShortID{first, second})
 	require.NoError(err)
 	require.Equal(second, owner)
 }
