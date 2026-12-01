@@ -6,21 +6,19 @@ Here are listed specific changes to the code for the Flare and Songbird networks
 
 This release updates the Flare and Songbird codebase to AvalancheGo v1.15.3.
 
-The upgrade is optional but encouraged. It is compatible with v1.15.2 and does not schedule any new fork times.
+The upgrade is optional but encouraged.
 
-**Update to this version only from v1.15.1 or later, on a node that has already passed the Helicon activation.** Like v1.15.2, this version does not contain the pre-Helicon C-chain VM and cannot continue from a database that was last used before Helicon activated on its network. A node that still runs v1.14.x or older, or that has been offline since before the activation, must first run v1.15.1 until its C-chain has bootstrapped past the Helicon activation, and only then be updated to v1.15.3. Alternatively, such a node can be started on v1.15.3 with an empty database and synced from scratch.
+**Every node that runs v1.15.1 or v1.15.2 can be updated directly to v1.15.3**, on the Flare, Songbird, Coston2 and Coston networks. A node on v1.15.1 does not have to be updated to v1.15.2 first; it also receives the changes of v1.15.2, so the v1.15.2 notes below apply to it as well.
 
-A node updated directly from v1.15.1 also receives the changes of v1.15.2, so the v1.15.2 notes below apply to it as well.
+**Do not update a node directly from v1.14.x or older.** Like v1.15.2, this version does not contain the pre-Helicon C-chain VM and cannot continue from a database that was last used before Helicon activated on its network. A node that still runs v1.14.x or older, or that has been offline since before the activation, must first run v1.15.1 until its C-chain has bootstrapped past the Helicon activation, and only then be updated to v1.15.3. Alternatively, such a node can be started on v1.15.3 with an empty database and synced from scratch.
 
 See the [AvalancheGo v1.15.3 release notes](./avalanchego/RELEASES.md) for the complete list of changes. Among others, it fixes C-chain log queries (`eth_getLogs`, `eth_getFilterLogs`) that failed with `failed to get logs for block #N` when the range reached a block that was accepted but not yet executed, and the C-chain block builder ordering pending transactions inconsistently.
 
 ### Note:
 
- * **A C-chain config that sets `apis` must add `filter` and `logs`.** `eth_getLogs` moved from `subscription` to the new `logs` API, and the polling filter methods (`eth_newFilter`, `eth_newBlockFilter`, `eth_newPendingTransactionFilter`, `eth_getFilterChanges`, `eth_getFilterLogs`, `eth_uninstallFilter`) moved to the new `filter` API; `subscription` now serves only `eth_subscribe`. Both new APIs are enabled by default, so a config without an `apis` list is not affected. With a list that lacks them the node starts normally but answers these calls with `the method eth_getLogs does not exist/is not available`.
- * v1.15.1 and v1.15.2 do not know the `filter` and `logs` names and fail to start with `unknown API: "filter"` when the config lists them. Add the names together with the update to v1.15.3, not before, and remove them again when rolling back.
- * C-chain `/rpc` responses carry a new `Gas-Used` header with the total gas used by the completed `eth_call` calls of the request.
- * The C-chain state sync peer metrics are reported per sync protocol: `avalanche_evm_p2p_peer_tracker_{num_tracked_peers,num_responsive_peers,average_bandwidth}` (`avalanche_evm_transition_p2p_peer_tracker_*` in v1.15.1) are replaced by `avalanche_evm_p2p_peer_tracker_<protocol>_*`, where `<protocol>` is `leaf`, `code`, `block` or `cchain_leaf`. Dashboards and alerts that use the old names must be updated.
- * The new `--profile-continuous-mutex-fraction` flag (default `1`, the previous behavior) sets the mutex profile fraction used by continuous profiling; `0` stops recording mutex contention.
+ * **A C-chain config that sets `apis` must add `filter` and `logs`.** `eth_getLogs` and the polling filter methods (`eth_newFilter`, `eth_getFilterChanges`, ...) moved out of `subscription` into these two new APIs; a list without them answers such calls with `the method eth_getLogs does not exist/is not available`. A config without an `apis` list is not affected.
+ * v1.15.1 and v1.15.2 fail to start with `unknown API: "filter"` when the config lists the new names. Add them together with the update to v1.15.3, not before, and remove them again when rolling back.
+ * The C-chain state sync peer metrics `avalanche_evm_p2p_peer_tracker_*` are now reported per sync protocol. Dashboards and alerts that use the old names must be updated.
 
 ## v1.15.2
 
