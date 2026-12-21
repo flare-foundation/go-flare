@@ -121,3 +121,31 @@ func TestPushGossipAfterPullGossip(t *testing.T) {
 	blk := vdrB.runConsensusLoop(vdrBCtx, t)
 	assertBlockIncludes(t, blk, nil, []*tx.Tx{stx})
 }
+
+func TestUnmarshalGossipRejectsOversizedTx(t *testing.T) {
+	var m gossipMarshaller
+	oversized := make([]byte, maxGossipTxBytes+1)
+	_, err := m.UnmarshalGossip(oversized)
+	require.ErrorIs(t, err, errGossipTxTooLarge)
+}
+
+func TestUnmarshalGossipCachesIDAndBytes(t *testing.T) {
+	sk := txtest.NewKey(t)
+	_, api := newSUT(t, withMaxAllocFor(sk.EthAddress()))
+	w := newWallet(sk, api.ctx, api.Client)
+	stx := w.newMinimalTx(t)
+
+	wantBytes, err := stx.Bytes()
+	require.NoError(t, err)
+	wantID := stx.ID()
+
+	var m gossipMarshaller
+	gt, err := m.UnmarshalGossip(wantBytes)
+	require.NoError(t, err)
+	require.Equal(t, wantID, gt.GossipID())
+	require.Equal(t, wantBytes, gt.raw)
+
+	gotBytes, err := m.MarshalGossip(gt)
+	require.NoError(t, err)
+	require.Equal(t, wantBytes, gotBytes)
+}

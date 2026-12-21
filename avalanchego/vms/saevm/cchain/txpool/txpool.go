@@ -137,6 +137,8 @@ func (p *Txpool) evictExecuted(
 	}
 }
 
+const maxTxBytes = 64 * 1024
+
 var (
 	// ErrAlreadyKnown is returned by [Txpool.Add] when the transaction is
 	// already in the pool.
@@ -144,6 +146,7 @@ var (
 
 	errSanityCheck       = errors.New("sanity check")
 	errExcessGas         = errors.New("gas exceeds minimum gas target")
+	errTxTooLarge        = errors.New("transaction exceeds max size")
 	errVerifyCredentials = errors.New("credential verification")
 	errVerifyState       = errors.New("state verification")
 	errInsufficientFee   = errors.New("insufficient fee")
@@ -179,6 +182,15 @@ func (p *Txpool) Add(tx *tx.Tx) error {
 	if t.op.Gas > dynamic.MinTarget {
 		return fmt.Errorf("%w: %d > %d", errExcessGas, t.op.Gas, dynamic.MinTarget)
 	}
+
+	raw, err := tx.Bytes()
+	if err != nil {
+		return fmt.Errorf("%w: %w", errAsOp, err)
+	}
+	if len(raw) > maxTxBytes {
+		return fmt.Errorf("%w: %d > %d", errTxTooLarge, len(raw), maxTxBytes)
+	}
+	t.raw = raw
 
 	// TODO(JonathanOppenheimer): Consider raising the gas per byte of
 	// cross-chain txs so that byte-heavy txs pay their fair share.
@@ -330,6 +342,34 @@ func (p *Pending) Iter() iter.Seq[*tx.Tx] {
 	}
 }
 
+// Entry holds a pending transaction together with its precomputed ID and
+// canonical encoding.
+type Entry struct {
+	ID    ids.ID
+	Tx    *tx.Tx
+	Bytes []byte
+}
+
+// IterEntries returns an iterator over the pool's transactions in decreasing
+// gas price order without re-marshaling each transaction.
+func (p *Pending) IterEntries() iter.Seq[Entry] {
+	p.lock.RLock()
+	values := heap.MapValues(p.txs)
+	p.lock.RUnlock()
+
+	slices.SortFunc(values, func(a, b *txData) int {
+		return -a.op.GasFeeCap.Cmp(&b.op.GasFeeCap)
+	})
+
+	return func(yield func(Entry) bool) {
+		for _, t := range values {
+			if !yield(Entry{ID: t.id, Tx: t.tx, Bytes: t.raw}) {
+				return
+			}
+		}
+	}
+}
+
 // Len returns the number of transactions currently in the pool.
 func (p *Pending) Len() int {
 	p.lock.RLock()
@@ -380,6 +420,7 @@ func (p *Pending) add(t *txData) {
 type txData struct {
 	id     ids.ID
 	tx     *tx.Tx
+	raw    []byte
 	inputs set.Set[ids.ID]
 	op     hook.Op
 }
