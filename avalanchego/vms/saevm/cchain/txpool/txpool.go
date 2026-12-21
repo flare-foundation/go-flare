@@ -55,6 +55,9 @@ type Txpool struct {
 	maxSize int
 	wg      sync.WaitGroup
 
+	// minPrice is Flare's admission floor, set by [NewWithMinPrice].
+	minPrice MinPrice
+
 	// executionLock is ordered before [Pending.lock]. Acquiring executionLock
 	// with [Pending.lock] held will deadlock.
 	executionLock sync.RWMutex
@@ -182,6 +185,12 @@ func (p *Txpool) Add(tx *tx.Tx) error {
 
 	// TODO(JonathanOppenheimer): Consider raising the gas per byte of
 	// cross-chain txs so that byte-heavy txs pay their fair share.
+
+	// Flare: refuse a tx that no block can include before paying for its
+	// signature checks. See [NewWithMinPrice].
+	if err := p.verifyFeeCap(t.op); err != nil {
+		return err
+	}
 
 	// We must verify the tx against a state that is at least as high as the
 	// last block processed by the pool subscription.
