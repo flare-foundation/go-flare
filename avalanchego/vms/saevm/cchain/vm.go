@@ -209,7 +209,10 @@ func (vm *VM) Initialize(
 		vm.onClose = append(vm.onClose, vm.VM.Shutdown)
 
 		const maxTxPoolSize = 1024
-		txpool, err := txpool.New(snowCtx, vm.chainConfig, vm.pending, vm.VM, maxTxPoolSize)
+		// Flare: upstream's [txpool.New] admits transactions that pay less than
+		// the minimum gas price, which no block can include; see
+		// [VM.crossChainMinPrice].
+		txpool, err := txpool.NewWithMinPrice(snowCtx, vm.chainConfig, vm.pending, vm.VM, maxTxPoolSize, vm.crossChainMinPrice)
 		if err != nil {
 			return fmt.Errorf("creating txpool: %w", err)
 		}

@@ -8,7 +8,10 @@ package(default_visibility = [
 
 go_library(
     name = "txpool",
-    srcs = ["txpool.go"],
+    srcs = [
+        "txpool.go",
+        "txpool_flare.go",
+    ],
     importpath = "github.com/ava-labs/avalanchego/vms/saevm/cchain/txpool",
     deps = [
         "//ids",
@@ -17,6 +20,7 @@ go_library(
         "//utils/lock",
         "//utils/set",
         "//utils/setmap",
+        "//vms/components/gas",
         "//vms/saevm/blocks",
         "//vms/saevm/cchain/dynamic",
         "//vms/saevm/cchain/tx",
@@ -32,7 +36,10 @@ go_library(
 
 go_test(
     name = "txpool_test",
-    srcs = ["txpool_test.go"],
+    srcs = [
+        "txpool_flare_test.go",
+        "txpool_test.go",
+    ],
     embed = [":txpool"],
     deps = [
         "//ids",
@@ -43,6 +50,7 @@ go_test(
         "//utils/logging",
         "//utils/logging/loggingtest",
         "//vms/components/avax",
+        "//vms/components/gas",
         "//vms/saevm/cchain/cchaintest",
         "//vms/saevm/cchain/libevm",
         "//vms/saevm/cchain/tx",
