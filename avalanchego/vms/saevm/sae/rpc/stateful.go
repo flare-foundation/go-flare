@@ -32,6 +32,7 @@ import (
 
 	"github.com/ava-labs/avalanchego/vms/saevm/blocks"
 	"github.com/ava-labs/avalanchego/vms/saevm/saexec"
+	"github.com/ava-labs/avalanchego/vms/saevm/worstcase"
 )
 
 var noopRelease tracers.StateReleaseFunc = func() {}
@@ -370,6 +371,11 @@ func (a *tracerAPI) TraceCall(ctx context.Context, args ethapi.TransactionArgs, 
 	return a.traceCall.TraceCall(ctx, args, blockNrOrHash, config)
 }
 
+var (
+	ErrMissingBaseFee    = errors.New("missing base fee")
+	ErrTxTypeUnsupported = errors.New("transaction type not supported")
+)
+
 // TraceBlock shadows [tracers.API.TraceBlock] to replace the caller-supplied
 // block's worst-case base fee with the executed base fee before delegating.
 // The block need not be canonical, but its parent MUST be.
@@ -383,6 +389,11 @@ func (a *tracerAPI) TraceBlock(ctx context.Context, blob hexutil.Bytes, config *
 	}
 	if block.NumberU64() == 0 {
 		return nil, errors.New("genesis is not traceable") // Copied from [tracers.TraceBlock]
+	}
+	for _, tx := range block.Transactions() {
+		if worstcase.AcceptedTxTypes&(1<<tx.Type()) == 0 {
+			return nil, fmt.Errorf("%w: %d", ErrTxTypeUnsupported, tx.Type())
+		}
 	}
 
 	// Flare: the re-seal (upstream inlines it here) is shared with the

@@ -109,8 +109,15 @@ func (a *tracerAPI) TraceBlockByHash(ctx context.Context, hash common.Hash, conf
 // paid, so it is returned as supplied.
 func (a *tracerAPI) resealWithExecutedBaseFee(ctx context.Context, block *types.Block) (*types.Block, error) {
 	hdr := block.Header()
+	cfg := a.tracerBackend.ChainConfig()
+	if hdr.ExcessBlobGas == nil {
+		hdr.ExcessBlobGas = new(uint64)
+	}
 	if hook.Synchronous(a.tracerBackend.Hooks(), hdr) {
-		return block, nil
+		if cfg.IsLondon(hdr.Number) && hdr.BaseFee == nil {
+			return nil, ErrMissingBaseFee
+		}
+		return block.WithSeal(hdr), nil
 	}
 	parent, err := a.tracerBackend.restoreExecutedParent(ctx, block)
 	if err != nil {
