@@ -39,6 +39,7 @@ go_library(
         "//vms/saevm/saedb",
         "//vms/saevm/saexec",
         "//vms/saevm/txgossip",
+        "//vms/saevm/worstcase",
         "@com_github_ava_labs_libevm//:libevm",
         "@com_github_ava_labs_libevm//accounts",
         "@com_github_ava_labs_libevm//common",

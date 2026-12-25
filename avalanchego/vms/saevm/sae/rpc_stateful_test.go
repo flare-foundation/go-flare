@@ -39,11 +39,13 @@ import (
 	"github.com/ava-labs/avalanchego/utils/logging"
 	"github.com/ava-labs/avalanchego/vms/saevm/blocks"
 	"github.com/ava-labs/avalanchego/vms/saevm/cmputils"
+	"github.com/ava-labs/avalanchego/vms/saevm/hook/hookstest"
 	"github.com/ava-labs/avalanchego/vms/saevm/saedb"
 	"github.com/ava-labs/avalanchego/vms/saevm/saetest"
 	"github.com/ava-labs/avalanchego/vms/saevm/saetest/escrow"
 
 	saeparams "github.com/ava-labs/avalanchego/vms/saevm/params"
+	saerpc "github.com/ava-labs/avalanchego/vms/saevm/sae/rpc"
 	ethereum "github.com/ava-labs/libevm"
 )
 
@@ -1126,4 +1128,110 @@ func TestContractBindingsWhenPendingResolvesToLastExecuted(t *testing.T) {
 			want:   b.Header(),
 		})
 	})
+}
+
+func TestTraceBlockMalformedHeaderForTxs(t *testing.T) {
+	ctx, sut := newSUT(t, 1)
+
+	async := unwrap(t, sut.buildAndParseBlock(t, sut.genesis)).Header()
+	async.BaseFee = nil
+	sync := types.CopyHeader(async)
+	hookstest.ConvertToSynchronous(sync)
+	syncWithBaseFee := types.CopyHeader(sync)
+	syncWithBaseFee.BaseFee = big.NewInt(0)
+
+	dynTx := &types.DynamicFeeTx{
+		To:        &common.Address{},
+		Gas:       params.TxGas,
+		GasFeeCap: big.NewInt(1),
+	}
+	callBlobBaseFeeOp := &types.DynamicFeeTx{
+		To:        nil,
+		Gas:       1e6,
+		GasFeeCap: big.NewInt(1),
+		Data:      []byte{byte(vm.BLOBBASEFEE)},
+	}
+	blobTx := &types.BlobTx{}
+
+	tests := []struct {
+		name    string
+		header  *types.Header
+		tx      types.TxData
+		wantErr testerr.Want
+	}{
+		{
+			name:    "async_nil_base_fee",
+			header:  async,
+			tx:      dynTx,
+			wantErr: nil,
+		},
+		{
+			name:    "sync_nil_base_fee",
+			header:  sync,
+			tx:      dynTx,
+			wantErr: testerr.Contains(saerpc.ErrMissingBaseFee.Error()),
+		},
+		{
+			name:    "async_nil_blob_gas",
+			header:  async,
+			tx:      callBlobBaseFeeOp,
+			wantErr: nil,
+		},
+		{
+			name:    "sync_nil_blob_gas",
+			header:  syncWithBaseFee,
+			tx:      callBlobBaseFeeOp,
+			wantErr: nil,
+		},
+		{
+			name:    "async_with_blob_tx",
+			header:  async,
+			tx:      blobTx,
+			wantErr: testerr.Contains(saerpc.ErrTxTypeUnsupported.Error()),
+		},
+		{
+			name:    "sync_with_blob_tx",
+			header:  sync,
+			tx:      blobTx,
+			wantErr: testerr.Contains(saerpc.ErrTxTypeUnsupported.Error()),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			vector := encodeRLP(t, types.NewBlock(
+				tt.header,
+				types.Transactions{sut.wallet.SetNonceAndSign(t, 0, tt.tx)},
+				nil,
+				nil,
+				saetest.TrieHasher(),
+			))
+			sut.wallet.DecrementNonce(t, 0)
+
+			ignoreResults := cmp.Comparer(func(_, _ json.RawMessage) bool { return true })
+
+			sut.testRPC(ctx, t, withCmpOpts(
+				[]rpcTest{
+					{
+						name:    "default_tracer",
+						method:  "debug_traceBlock",
+						args:    []any{vector},
+						want:    json.RawMessage{},
+						wantErr: tt.wantErr,
+					},
+					{
+						name:   "js_tracer",
+						method: "debug_traceBlock",
+						args: []any{
+							vector,
+							tracers.TraceConfig{Tracer: new("opcountTracer")},
+						},
+						want:    json.RawMessage{},
+						wantErr: tt.wantErr,
+					},
+				},
+				ignoreResults,
+			)...)
+		})
+	}
 }

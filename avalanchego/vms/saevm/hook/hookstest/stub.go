@@ -276,6 +276,12 @@ func (*Stub) AfterExecutingBlock(*types.Block, types.Receipts) error {
 	return nil
 }
 
+func ConvertToSynchronous(h *types.Header) {
+	e := getHeaderExtra(h)
+	e.settled = storedSettled{}
+	h.Extra = e.MarshalCanoto()
+}
+
 //go:generate go run github.com/StephenButtolph/canoto/canoto $GOFILE
 
 //nolint:revive // struct-tag: canoto allows unexported fields
